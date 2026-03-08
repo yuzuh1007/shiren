@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ローグライク</title>
+
+<style>
+
+body{
+margin:0;
+background:#111;
+color:white;
+font-family:monospace;
+text-align:center;
+}
+
+canvas{
+background:black;
+border:3px solid #444;
+}
+
+#ui{
+margin-top:10px;
+}
+
+#inv{
+margin-top:10px;
+}
+
+</style>
+</head>
+
+<body>
+
+<h2>ローグライクダンジョン</h2>
+<p>矢印キー移動 / I インベントリ</p>
+
+<canvas id="game" width="640" height="640"></canvas>
+
+<div id="ui">
+
+HP <span id="hp"></span>
+LV <span id="lv"></span>
+EXP <span id="exp"></span>
+
+<br>
+
+武器 <span id="weapon"></span>
+盾 <span id="shield"></span>
+
+<br>
+
+階層 <span id="floor"></span>
+
+</div>
+
+<div id="inv"></div>
+
+<script>
+
+const TILE=32
+const MAP=20
+
+const canvas=document.getElementById("game")
+const ctx=canvas.getContext("2d")
+
+function rand(n){return Math.floor(Math.random()*n)}
+
+let map=[]
+let rooms=[]
+let enemies=[]
+let items=[]
+let stairs
+
+let floor=1
+
+let player={
+x:0,
+y:0,
+hp:30,
+lv:1,
+exp:0,
+weapon:{name:"なし",power:0},
+shield:{name:"なし",def:0},
+inventory:[]
+}
+
+function log(t){
+document.getElementById("inv").innerHTML=t
+}
+
+function generate(){
+
+map=[]
+rooms=[]
+enemies=[]
+items=[]
+
+for(let y=0;y<MAP;y++){
+map[y]=[]
+for(let x=0;x<MAP;x++){
+map[y][x]=1
+}
+}
+
+for(let i=0;i<6;i++){
+
+let w=4+rand(4)
+let h=4+rand(4)
+
+let x=1+rand(MAP-w-2)
+let y=1+rand(MAP-h-2)
+
+for(let iy=0;iy<h;iy++){
+for(let ix=0;ix<w;ix++){
+map[y+iy][x+ix]=0
+}
+}
+
+rooms.push({x,y,w,h})
+
+}
+
+player.x=Math.floor(rooms[0].x+rooms[0].w/2)
+player.y=Math.floor(rooms[0].y+rooms[0].h/2)
+
+stairs={
+x:Math.floor(rooms[rooms.length-1].x+2),
+y:Math.floor(rooms[rooms.length-1].y+2)
+}
+
+for(let i=0;i<6;i++){
+
+let r=rooms[rand(rooms.length)]
+
+enemies.push({
+x:r.x+rand(r.w),
+y:r.y+rand(r.h),
+hp:6
+})
+
+}
+
+for(let i=0;i<5;i++){
+
+let r=rooms[rand(rooms.length)]
+
+let type=["potion","sword","shield"][rand(3)]
+
+items.push({
+x:r.x+rand(r.w),
+y:r.y+rand(r.h),
+type
+})
+
+}
+
+}
+
+function passable(x,y){
+
+if(x<0||y<0||x>=MAP||y>=MAP)return false
+return map[y][x]==0
+
+}
+
+function move(dx,dy){
+
+let nx=player.x+dx
+let ny=player.y+dy
+
+if(!passable(nx,ny))return
+
+for(let e of enemies){
+
+if(e.x==nx && e.y==ny){
+
+let atk=2+player.weapon.power+player.lv
+let def=player.shield.def
+
+e.hp-=atk
+player.hp-=Math.max(0,1-def)
+
+if(e.hp<=0){
+
+enemies.splice(enemies.indexOf(e),1)
+
+player.exp+=3
+
+if(player.exp>=player.lv*10){
+
+player.exp=0
+player.lv++
+player.hp+=5
+
+log("レベルアップ!")
+
+}
+
+}
+
+updateUI()
+return
+
+}
+
+}
+
+player.x=nx
+player.y=ny
+
+pickup()
+
+enemyTurn()
+
+if(player.x==stairs.x && player.y==stairs.y){
+
+floor++
+generate()
+
+}
+
+updateUI()
+
+}
+
+function pickup(){
+
+for(let i=items.length-1;i>=0;i--){
+
+let it=items[i]
+
+if(it.x==player.x && it.y==player.y){
+
+player.inventory.push(it.type)
+items.splice(i,1)
+
+log("拾った: "+it.type)
+
+}
+
+}
+
+}
+
+function enemyTurn(){
+
+for(let e of enemies){
+
+let dx=Math.sign(player.x-e.x)
+let dy=Math.sign(player.y-e.y)
+
+let nx=e.x+dx
+let ny=e.y+dy
+
+if(passable(nx,ny)){
+
+e.x=nx
+e.y=ny
+
+}
+
+if(e.x==player.x && e.y==player.y){
+
+player.hp--
+
+}
+
+}
+
+}
+
+document.addEventListener("keydown",e=>{
+
+if(e.key=="ArrowUp")move(0,-1)
+if(e.key=="ArrowDown")move(0,1)
+if(e.key=="ArrowLeft")move(-1,0)
+if(e.key=="ArrowRight")move(1,0)
+
+if(e.key=="i")openInventory()
+
+})
+
+function openInventory(){
+
+let html="<h3>インベントリ</h3>"
+
+player.inventory.forEach((it,i)=>{
+
+html+=`<button onclick="useItem(${i})">${it}</button><br>`
+
+})
+
+document.getElementById("inv").innerHTML=html
+
+}
+
+function useItem(i){
+
+let it=player.inventory[i]
+
+if(it=="potion"){
+player.hp+=10
+}
+
+if(it=="sword"){
+
+player.weapon={
+name:"剣",
+power:1+rand(4)
+}
+
+}
+
+if(it=="shield"){
+
+player.shield={
+name:"盾",
+def:1+rand(3)
+}
+
+}
+
+player.inventory.splice(i,1)
+
+updateUI()
+openInventory()
+
+}
+
+function draw(){
+
+ctx.clearRect(0,0,640,640)
+
+for(let y=0;y<MAP;y++){
+for(let x=0;x<MAP;x++){
+
+ctx.fillStyle=map[y][x]?"#333":"#111"
+ctx.fillRect(x*TILE,y*TILE,TILE,TILE)
+
+}
+}
+
+ctx.fillStyle="purple"
+ctx.fillRect(stairs.x*TILE,stairs.y*TILE,TILE,TILE)
+
+ctx.fillStyle="yellow"
+
+for(let it of items){
+
+ctx.beginPath()
+ctx.arc(it.x*TILE+16,it.y*TILE+16,6,0,Math.PI*2)
+ctx.fill()
+
+}
+
+ctx.fillStyle="red"
+
+for(let e of enemies){
+
+ctx.beginPath()
+ctx.arc(e.x*TILE+16,e.y*TILE+16,12,0,Math.PI*2)
+ctx.fill()
+
+}
+
+ctx.fillStyle="lime"
+
+ctx.beginPath()
+ctx.arc(player.x*TILE+16,player.y*TILE+16,12,0,Math.PI*2)
+ctx.fill()
+
+requestAnimationFrame(draw)
+
+}
+
+function updateUI(){
+
+document.getElementById("hp").textContent=player.hp
+document.getElementById("lv").textContent=player.lv
+document.getElementById("exp").textContent=player.exp
+document.getElementById("floor").textContent=floor
+document.getElementById("weapon").textContent=player.weapon.name+"+"+player.weapon.power
+document.getElementById("shield").textContent=player.shield.name+"+"+player.shield.def
+
+if(player.hp<=0){
+
+alert("ゲームオーバー")
+location.reload()
+
+}
+
+}
+
+generate()
+updateUI()
+draw()
+
+</script>
+
+</body>
+</html>
